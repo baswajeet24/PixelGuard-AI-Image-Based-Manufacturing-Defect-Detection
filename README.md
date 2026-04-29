@@ -1,0 +1,1 @@
+# PixelGuard-AI-Image-Based-Manufacturing-Defect-Detection
