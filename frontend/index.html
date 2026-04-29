@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NEXUS · AI Defect Detection</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;60ive0;700;900&family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:        #04080f;
+      --bg2:       #080f1c;
+      --surface:   rgba(255,255,255,0.03);
+      --border:    rgba(0,212,255,0.15);
+      --border-hi: rgba(0,212,255,0.55);
+      --cyan:      #00d4ff;
+      --cyan-dim:  rgba(0,212,255,0.25);
+      --green:     #00ff9d;
+      --amber:     #ffb700;
+      --red:       #ff3d6b;
+      --text:      #c9dce8;
+      --muted:     #4a6278;
+      --font-hd:   'Orbitron', monospace;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --font-body: 'IBM Plex Sans', sans-serif;
+    }
+
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    html, body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      overflow-x: hidden;
+    }
+
+    /* ── GRID BACKGROUND ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+    body::after {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0,212,255,0.05) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: relative; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 40px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(4,8,15,0.85);
+      backdrop-filter: blur(20px);
+    }
+    .logo {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .logo-icon {
+      width: 34px; height: 34px;
+      border: 2px solid var(--cyan);
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+      box-shadow: 0 0 14px var(--cyan-dim), inset 0 0 14px rgba(0,212,255,0.05);
+    }
+    .logo-icon::before {
+      content: '';
+      position: absolute;
+      width: 10px; height: 10px;
+      background: var(--cyan);
+      border-radius: 2px;
+      box-shadow: 0 0 8px var(--cyan);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { transform: scale(1); opacity: 1; }
+      50%      { transform: scale(0.7); opacity: 0.4; }
+    }
+    .logo-text {
+      font-family: var(--font-hd);
+      font-size: 16px; font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #fff;
+    }
+    .logo-sub {
+      font-family: var(--font-mono);
+      font-size: 10px; letter-spacing: 0.18em;
+      color: var(--cyan);
+      margin-top: 1px;
+    }
+    .header-meta {
+      display: flex; align-items: center; gap: 28px;
+    }
+    .header-pill {
+      font-family: var(--font-mono);
+      font-size: 10px; letter-spacing: 0.12em;
+      color: var(--muted);
+      display: flex; align-items: center; gap: 7px;
+    }
+    .dot-live {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: blink 1.6s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ── LAYOUT ── */
+    .workspace {
+      position: relative; z-index: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr 320px;
+      grid-template-rows: auto 1fr;
+      gap: 0;
+      height: calc(100vh - 73px);
+    }
+
+    /* ── PANEL BASE ── */
+    .panel {
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 28px;
+      position: relative;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .panel:last-child { border-right: none; }
+
+    .panel-label {
+      font-family: var(--font-mono);
+      font-size: 9px; letter-spacing: 0.25em; text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 20px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .panel-label::before {
+      content: '';
+      display: inline-block;
+      width: 14px; height: 1px;
+      background: var(--cyan);
+    }
+
+    /* CORNER BRACKETS */
+    .bracket::before, .bracket::after {
+      content: '';
+      position: absolute;
+      width: 16px; height: 16px;
+      border-color: var(--cyan-dim);
+      border-style: solid;
+    }
+    .bracket::before { top:10px; left:10px; border-width: 1px 0 0 1px; }
+    .bracket::after  { bottom:10px; right:10px; border-width: 0 1px 1px 0; }
+
+    /* ── UPLOAD ZONE ── */
+    .upload-zone {
+      border: 1px dashed rgba(0,212,255,0.25);
+      border-radius: 8px;
+      padding: 30px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      position: relative;
+      overflow: hidden;
+      background: rgba(0,212,255,0.02);
+    }
+    .upload-zone:hover {
+      border-color: rgba(0,212,255,0.55);
+      background: rgba(0,212,255,0.05);
+    }
+    .upload-zone.dragover {
+      border-color: var(--cyan);
+      background: rgba(0,212,255,0.08);
+      box-shadow: 0 0 30px rgba(0,212,255,0.1);
+    }
+    #imageInput { display: none; }
+    .upload-icon {
+      width: 42px; height: 42px;
+      border: 1.5px solid var(--border-hi);
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--cyan);
+      font-size: 18px;
+      transition: 0.3s;
+    }
+    .upload-zone:hover .upload-icon {
+      box-shadow: 0 0 20px rgba(0,212,255,0.2);
+      border-color: var(--cyan);
+    }
+    .upload-title {
+      font-family: var(--font-hd);
+      font-size: 11px; letter-spacing: 0.15em;
+      color: #fff; margin-bottom: 6px;
+    }
+    .upload-hint {
+      font-family: var(--font-mono);
+      font-size: 10px; color: var(--muted);
+    }
+    .supported {
+      font-family: var(--font-mono);
+      font-size: 9px; letter-spacing: 0.1em;
+      color: var(--muted); margin-top: 10px;
+    }
+    .supported span {
+      border: 1px solid var(--border);
+      padding: 2px 6px; border-radius: 3px; margin: 0 2px;
+    }
+
+    /* IMAGE PREVIEW */
+    .preview-wrap {
+      position: relative;
+      margin-top: 20px;
+      border-radius: 6px;
+      overflow: hidden;
+      display: none;
+      max-height: 320px;
+    }
+    .preview-wrap.show { display: block; }
+    #preview {
+      width: 100%;
+      max-height: 320px;
+      object-fit: contain;
+      display: block;
+      border-radius: 6px;
+    }
+    /* Scanning line overlay */
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      box-shadow: 0 0 12px var(--cyan);
+      display: none;
+      animation: scanDown 1.8s linear infinite;
+      top: 0;
+    }
+    .scan-line.active { display: block; }
+    @keyframes scanDown {
+      0%   { top: 0%; opacity: 1; }
+      90%  { top: 100%; opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+    .scan-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg,
+        transparent 0%,
+        rgba(0,212,255,0.04) 50%,
+        transparent 100%);
+      display: none;
+      animation: scanFade 1.8s linear infinite;
+    }
+    .scan-overlay.active { display: block; }
+    @keyframes scanFade { 0%,100%{opacity:0} 50%{opacity:1} }
+
+    .corner-tl, .corner-tr, .corner-bl, .corner-br {
+      position: absolute;
+      width: 18px; height: 18px;
+      border-color: var(--cyan);
+      border-style: solid;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .corner-tl { top:6px; left:6px; border-width:2px 0 0 2px; }
+    .corner-tr { top:6px; right:6px; border-width:2px 2px 0 0; }
+    .corner-bl { bottom:6px; left:6px; border-width:0 0 2px 2px; }
+    .corner-br { bottom:6px; right:6px; border-width:0 2px 2px 0; }
+    .preview-wrap.show .corner-tl,
+    .preview-wrap.show .corner-tr,
+    .preview-wrap.show .corner-bl,
+    .preview-wrap.show .corner-br { opacity: 1; }
+
+    /* ── ANALYZE BUTTON ── */
+    .analyze-btn {
+      margin-top: 18px;
+      width: 100%;
+      padding: 13px;
+      background: transparent;
+      border: 1px solid var(--cyan);
+      border-radius: 6px;
+      color: var(--cyan);
+      font-family: var(--font-hd);
+      font-size: 11px; letter-spacing: 0.22em;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.3s;
+    }
+    .analyze-btn::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(0,212,255,0.12), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.5s;
+    }
+    .analyze-btn:hover::before { transform: translateX(100%); }
+    .analyze-btn:hover {
+      background: rgba(0,212,255,0.08);
+      box-shadow: 0 0 24px rgba(0,212,255,0.2);
+    }
+    .analyze-btn:disabled {
+      opacity: 0.4; cursor: not-allowed;
+    }
+
+    /* ── PROGRESS BAR ── */
+    .progress-bar-wrap {
+      margin-top: 14px;
+      height: 2px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 2px;
+      display: none;
+    }
+    .progress-bar-wrap.show { display: block; }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--cyan), #7fffff);
+      border-radius: 2px;
+      width: 0%;
+      box-shadow: 0 0 8px var(--cyan);
+      animation: loading 2s ease-in-out infinite;
+    }
+    @keyframes loading {
+      0%  { width:0%; margin-left:0 }
+      50% { width:60%; margin-left:20% }
+      100%{ width:0%; margin-left:100% }
+    }
+
+    /* ── RESULT PANEL ── */
+    .verdict-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+      background: var(--surface);
+      text-align: center;
+      transition: all 0.5s;
+    }
+    .verdict-label {
+      font-family: var(--font-mono);
+      font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 10px;
+    }
+    .verdict-text {
+      font-family: var(--font-hd);
+      font-size: 22px; font-weight: 700; letter-spacing: 0.06em;
+      transition: color 0.5s;
+    }
+    .verdict-icon {
+      font-size: 32px; margin-bottom: 8px;
+      display: none;
+    }
+    .verdict-icon.show { display: block; }
+
+    /* METRICS GRID */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .metric-card {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      background: var(--surface);
+      position: relative;
+      overflow: hidden;
+    }
+    .metric-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--cyan);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.6s 0.2s;
+    }
+    .metric-card.filled::before { transform: scaleX(1); }
+
+    .metric-key {
+      font-family: var(--font-mono);
+      font-size: 9px; letter-spacing: 0.18em;
+      color: var(--muted); margin-bottom: 6px;
+    }
+    .metric-val {
+      font-family: var(--font-hd);
+      font-size: 20px; font-weight: 600;
+      color: #fff;
+    }
+    .metric-unit {
+      font-size: 10px; color: var(--cyan); margin-left: 3px;
+    }
+
+    /* CONFIDENCE BAR */
+    .conf-bar-bg {
+      height: 4px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 4px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .conf-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      width: 0%;
+      transition: width 1.2s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    /* HEATMAP */
+    .heatmap-label {
+      font-family: var(--font-mono);
+      font-size: 9px; letter-spacing: 0.22em;
+      color: var(--cyan); margin-bottom: 10px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .heatmap-label::before {
+      content: ''; display:inline-block;
+      width:14px; height:1px; background:var(--cyan);
+    }
+    .heatmap-wrap {
+      border-radius: 6px; overflow: hidden;
+      border: 1px solid var(--border);
+      position: relative;
+      display: none;
+    }
+    .heatmap-wrap.show { display: block; }
+    #heatmap { width:100%; display:block; }
+    .heatmap-badge {
+      position: absolute; top: 8px; right: 8px;
+      font-family: var(--font-mono);
+      font-size: 9px; letter-spacing: 0.1em;
+      background: rgba(4,8,15,0.85);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 3px;
+      color: var(--cyan);
+    }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      border-right: none;
+      display: flex; flex-direction: column;
+      gap: 0;
+    }
+
+    .sidebar-section {
+      padding: 24px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sidebar-section:last-child { border-bottom: none; }
+
+    .sidebar-title {
+      font-family: var(--font-mono);
+      font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase;
+      color: var(--cyan); margin-bottom: 16px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .sidebar-title::before {
+      content: ''; width:10px; height:1px; background:var(--cyan);
+    }
+
+    .stat-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      font-size: 12px;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-row-key { color: var(--muted); font-family: var(--font-mono); font-size: 10px; }
+    .stat-row-val { color: #fff; font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+
+    .class-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px; letter-spacing: 0.1em;
+      padding: 3px 10px;
+      border-radius: 3px;
+      border: 1px solid;
+    }
+    .class-tag.ok     { color: var(--green); border-color: rgba(0,255,157,0.35); background: rgba(0,255,157,0.06); }
+    .class-tag.minor  { color: var(--amber); border-color: rgba(255,183,0,0.35);  background: rgba(255,183,0,0.06); }
+    .class-tag.major  { color: var(--red);   border-color: rgba(255,61,107,0.35); background: rgba(255,61,107,0.06); }
+
+    .log-entry {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+      display: flex; gap: 10px;
+    }
+    .log-entry:last-child { border-bottom: none; }
+    .log-time { color: rgba(0,212,255,0.4); flex-shrink:0; }
+    .log-msg  { color: var(--text); }
+
+    /* ── STATE: IDLE ── */
+    .idle-state {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100%;
+      gap: 12px;
+    }
+    .idle-ring {
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .idle-ring::before {
+      content: '';
+      position: absolute; inset: 6px;
+      border-radius: 50%;
+      border: 1px dashed rgba(0,212,255,0.2);
+      animation: rotate 8s linear infinite;
+    }
+    @keyframes rotate { to { transform: rotate(360deg); } }
+    .idle-ring-inner {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--cyan-dim);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--muted);
+      font-size: 16px;
+    }
+    .idle-text {
+      font-family: var(--font-hd);
+      font-size: 11px; letter-spacing: 0.15em;
+      color: var(--muted); text-align: center;
+    }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── FLASH ANIMATION ── */
+    @keyframes fadeInUp {
+      from { opacity:0; transform:translateY(10px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .animate-in { animation: fadeInUp 0.5s ease both; }
+
+    .result-area { display: none; }
+    .result-area.show { display: block; }
+    .idle-wrap { display: flex; }
+    .idle-wrap.hide { display: none; }
+  </style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <div>
+      <div class="logo-text">NEXUS</div>
+      <div class="logo-sub">AI QUALITY INTELLIGENCE</div>
+    </div>
+  </div>
+  <div class="header-meta">
+    <div class="header-pill"><div class="dot-live"></div> SYSTEM ONLINE</div>
+    <div class="header-pill" id="clock">--:--:--</div>
+    <div class="header-pill">v3.4.1</div>
+  </div>
+</header>
+
+<!-- MAIN WORKSPACE -->
+<div class="workspace">
+
+  <!-- ── COL 1: UPLOAD ── -->
+  <div class="panel bracket" style="grid-row: span 2;">
+    <div class="panel-label">Input Module</div>
+
+    <label class="upload-zone" id="dropZone">
+      <input type="file" id="imageInput" accept="image/*"/>
+      <div class="upload-icon">↑</div>
+      <div class="upload-title">DROP IMAGE HERE</div>
+      <div class="upload-hint">or click to browse files</div>
+      <div class="supported">
+        <span>PNG</span><span>JPG</span><span>WEBP</span><span>TIFF</span>
+      </div>
+    </label>
+
+    <div class="preview-wrap" id="previewWrap">
+      <img id="preview" alt="Preview"/>
+      <div class="scan-line" id="scanLine"></div>
+      <div class="scan-overlay" id="scanOverlay"></div>
+      <div class="corner-tl"></div>
+      <div class="corner-tr"></div>
+      <div class="corner-bl"></div>
+      <div class="corner-br"></div>
+    </div>
+
+    <button class="analyze-btn" id="analyzeBtn" onclick="runAnalysis()">
+      ◈ &nbsp;INITIATE ANALYSIS
+    </button>
+    <div class="progress-bar-wrap" id="progressWrap">
+      <div class="progress-bar"></div>
+    </div>
+  </div>
+
+  <!-- ── COL 2 TOP: RESULTS ── -->
+  <div class="panel bracket" style="overflow-y:auto;">
+    <div class="panel-label">Analysis Results</div>
+
+    <!-- IDLE STATE -->
+    <div class="idle-wrap" id="idleWrap">
+      <div class="idle-state">
+        <div class="idle-ring">
+          <div class="idle-ring-inner">⬡</div>
+        </div>
+        <div class="idle-text">AWAITING SPECIMEN</div>
+      </div>
+    </div>
+
+    <!-- RESULT -->
+    <div class="result-area animate-in" id="resultArea">
+      <div class="verdict-box" id="verdictBox">
+        <div class="verdict-icon" id="verdictIcon"></div>
+        <div class="verdict-label">DEFECT STATUS</div>
+        <div class="verdict-text" id="verdictText">—</div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card" id="confCard">
+          <div class="metric-key">CONFIDENCE</div>
+          <div class="metric-val" id="confVal">—<span class="metric-unit">%</span></div>
+          <div class="conf-bar-bg">
+            <div class="conf-bar-fill" id="confBar"></div>
+          </div>
+        </div>
+        <div class="metric-card" id="mseCard">
+          <div class="metric-key">MSE SCORE</div>
+          <div class="metric-val" id="mseVal">—</div>
+          <div class="conf-bar-bg">
+            <div class="conf-bar-fill" id="mseBar" style="background: linear-gradient(90deg, var(--amber), #ffdd80);"></div>
+          </div>
+        </div>
+        <div class="metric-card" id="ssimCard">
+          <div class="metric-key">SSIM INDEX</div>
+          <div class="metric-val" id="ssimVal">—</div>
+          <div class="conf-bar-bg">
+            <div class="conf-bar-fill" id="ssimBar" style="background: linear-gradient(90deg, var(--red), var(--green));"></div>
+          </div>
+        </div>
+        <div class="metric-card" id="classCard" style="grid-column: span 3;">
+          <div class="metric-key">CLASSIFICATION</div>
+          <div id="classTag" style="margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <div class="heatmap-label">Anomaly Heatmap</div>
+      <div class="heatmap-wrap" id="heatmapWrap">
+        <img id="heatmap" alt="Heatmap"/>
+        <div class="heatmap-badge">GRAD-CAM</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── COL 3: SIDEBAR ── -->
+  <div class="panel sidebar">
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Session Telemetry</div>
+      <div class="stat-row">
+        <span class="stat-row-key">SCANS TODAY</span>
+        <span class="stat-row-val" id="scanCount">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-row-key">DEFECT RATE</span>
+        <span class="stat-row-val" id="defectRate">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-row-key">AVG CONFIDENCE</span>
+        <span class="stat-row-val" id="avgConf">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-row-key">LAST RESULT</span>
+        <span class="stat-row-val" id="lastResult">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-row-key">MODEL</span>
+        <span class="stat-row-val" style="color:var(--cyan)">NEXUS-v3</span>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Threshold Config</div>
+      <div class="stat-row">
+        <span class="stat-row-key">MINOR THRESHOLD</span>
+        <span class="stat-row-val" style="color:var(--amber)">0.35</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-row-key">MAJOR THRESHOLD</span>
+        <span class="stat-row-val" style="color:var(--red)">0.70</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-row-key">MSE LIMIT</span>
+        <span class="stat-row-val">0.0080</span>
+      </div>
+    </div>
+
+    <div class="sidebar-section" style="flex:1; overflow-y:auto;">
+      <div class="sidebar-title">Event Log</div>
+      <div id="logContainer"></div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  // Clock
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toTimeString().slice(0,8);
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // File input wiring
+  const dropZone   = document.getElementById('dropZone');
+  const fileInput  = document.getElementById('imageInput');
+
+  dropZone.onclick = () => fileInput.click();
+
+  dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) {
+      fileInput.files = e.dataTransfer.files;
+      showPreview(e.dataTransfer.files[0]);
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) showPreview(fileInput.files[0]);
+  });
+
+  function showPreview(file) {
+    const wrap = document.getElementById('previewWrap');
+    const img  = document.getElementById('preview');
+    img.src = URL.createObjectURL(file);
+    wrap.classList.add('show');
+  }
+
+  // Session stats
+  let sessionStats = { scans: 0, defects: 0, totalConf: 0 };
+
+  function addLog(msg, type = 'info') {
+    const container = document.getElementById('logContainer');
+    const now = new Date().toTimeString().slice(0,8);
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
+    const colors = { info: 'var(--muted)', ok: 'var(--green)', warn: 'var(--amber)', err: 'var(--red)' };
+    entry.innerHTML = `<span class="log-time">${now}</span><span class="log-msg" style="color:${colors[type]||'var(--text)'}">${msg}</span>`;
+    container.prepend(entry);
+    // Keep last 12 entries
+    while (container.children.length > 12) container.removeChild(container.lastChild);
+  }
+
+  function updateStats(conf, isDefect) {
+    sessionStats.scans++;
+    if (isDefect) sessionStats.defects++;
+    sessionStats.totalConf += conf;
+    document.getElementById('scanCount').textContent = sessionStats.scans;
+    document.getElementById('defectRate').textContent =
+      ((sessionStats.defects / sessionStats.scans) * 100).toFixed(1) + '%';
+    document.getElementById('avgConf').textContent =
+      ((sessionStats.totalConf / sessionStats.scans) * 100).toFixed(1) + '%';
+  }
+
+  function runAnalysis() {
+    const file = fileInput.files[0];
+    if (!file) { addLog('No image loaded.', 'err'); return; }
+
+    const btn      = document.getElementById('analyzeBtn');
+    const scanLine = document.getElementById('scanLine');
+    const scanOver = document.getElementById('scanOverlay');
+    const progWrap = document.getElementById('progressWrap');
+
+    btn.disabled = true;
+    btn.textContent = '◌  PROCESSING…';
+    scanLine.classList.add('active');
+    scanOver.classList.add('active');
+    progWrap.classList.add('show');
+    addLog('Analysis initiated — ' + file.name, 'info');
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    fetch('http://127.0.0.1:8000/predict', { method: 'POST', body: formData })
+      .then(r => r.json())
+      .then(data => renderResult(data))
+      .catch(() => {
+        addLog('Backend unreachable.', 'err');
+        stopLoader();
+      });
+  }
+
+  function stopLoader() {
+    const btn = document.getElementById('analyzeBtn');
+    document.getElementById('scanLine').classList.remove('active');
+    document.getElementById('scanOverlay').classList.remove('active');
+    document.getElementById('progressWrap').classList.remove('show');
+    btn.disabled = false;
+    btn.textContent = '◈  INITIATE ANALYSIS';
+  }
+
+  function renderResult(data) {
+    stopLoader();
+
+    // Show result area
+    document.getElementById('idleWrap').classList.add('hide');
+    document.getElementById('resultArea').classList.add('show');
+
+    const status = data.status || '';
+    const conf   = parseFloat(data.confidence) || 0;
+    const mse    = parseFloat(data.mse) || 0;
+    const ssim   = parseFloat(data.ssim) || 1.0;
+    const cls    = data.class || 'Unknown';
+
+    // Verdict
+    const isOk    = !status.includes('Minor') && !status.includes('Major');
+    const isMajor = status.includes('Major');
+    const isMinor = status.includes('Minor');
+
+    const color = isMajor ? 'var(--red)' : isMinor ? 'var(--amber)' : 'var(--green)';
+    const icon  = isMajor ? '⚠' : isOk ? '✓' : '△';
+    const logType = isMajor ? 'err' : isMinor ? 'warn' : 'ok';
+
+    const vBox = document.getElementById('verdictBox');
+    vBox.style.borderColor = color.replace('var(--','').replace(')','');
+    vBox.style.borderColor = color;
+    vBox.style.background = isMajor
+      ? 'rgba(255,61,107,0.05)'
+      : isMinor ? 'rgba(255,183,0,0.05)' : 'rgba(0,255,157,0.05)';
+
+    const vIcon = document.getElementById('verdictIcon');
+    vIcon.textContent = icon;
+    vIcon.style.color = color;
+    vIcon.classList.add('show');
+
+    document.getElementById('verdictText').textContent = status;
+    document.getElementById('verdictText').style.color = color;
+
+    // Confidence
+    const confPct = (conf * 100).toFixed(2);
+    document.getElementById('confVal').innerHTML =
+      confPct + '<span class="metric-unit">%</span>';
+    const confBar = document.getElementById('confBar');
+    confBar.style.background = `linear-gradient(90deg, ${color}, ${color}88)`;
+    setTimeout(() => { confBar.style.width = confPct + '%'; }, 50);
+    document.getElementById('confCard').classList.add('filled');
+
+    // MSE
+    document.getElementById('mseVal').textContent = mse.toFixed(6);
+    const msePct = Math.min((mse / 0.012) * 100, 100);
+    setTimeout(() => { document.getElementById('mseBar').style.width = msePct + '%'; }, 100);
+    document.getElementById('mseCard').classList.add('filled');
+
+    // SSIM
+    document.getElementById('ssimVal').textContent = ssim.toFixed(4);
+    const ssimPct = (ssim * 100).toFixed(0);
+    const ssimBar = document.getElementById('ssimBar');
+    setTimeout(() => { ssimBar.style.width = ssimPct + '%'; }, 150);
+    document.getElementById('ssimCard').classList.add('filled');
+
+    // Class tag
+    const tagClass = isMajor ? 'major' : isMinor ? 'minor' : 'ok';
+    document.getElementById('classTag').innerHTML =
+      `<span class="class-tag ${tagClass}">${cls}</span>`;
+    document.getElementById('classCard').classList.add('filled');
+
+    // Heatmap
+    if (data.heatmap) {
+      const heatmap = document.getElementById('heatmap');
+      heatmap.src = 'data:image/png;base64,' + data.heatmap;
+      document.getElementById('heatmapWrap').classList.add('show');
+    }
+
+    // Stats & log
+    updateStats(conf, !isOk);
+    document.getElementById('lastResult').textContent = status;
+    document.getElementById('lastResult').style.color = color;
+    addLog(`Result: ${status} (${confPct}% conf, SSIM: ${ssim.toFixed(4)})`, logType);
+  }
+</script>
+</body>
+</html>
